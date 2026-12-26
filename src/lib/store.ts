@@ -5,8 +5,9 @@ import path from "node:path";
  * Armazenamento chave -> JSON.
  * Produção: Upstash Redis (REST). Desenvolvimento: arquivo local em .data/ (ignorado pelo git).
  */
-const url = () => process.env.UPSTASH_REDIS_REST_URL;
-const token = () => process.env.UPSTASH_REDIS_REST_TOKEN;
+// A integração da Vercel cria KV_REST_API_*; o painel da Upstash usa UPSTASH_REDIS_REST_*.
+const url = () => process.env.UPSTASH_REDIS_REST_URL ?? process.env.KV_REST_API_URL;
+const token = () => process.env.UPSTASH_REDIS_REST_TOKEN ?? process.env.KV_REST_API_TOKEN;
 
 const FILE = path.join(process.cwd(), ".data", "store.json");
 
@@ -45,7 +46,7 @@ export async function setJSON(key: string, value: unknown): Promise<void> {
     return;
   }
   if (process.env.VERCEL) {
-    throw new Error("Configure UPSTASH_REDIS_REST_URL e UPSTASH_REDIS_REST_TOKEN.");
+    throw new Error("Configure UPSTASH_REDIS_REST_URL/TOKEN (ou KV_REST_API_URL/TOKEN).");
   }
   const all = readFile();
   all[key] = value;
