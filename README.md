@@ -23,7 +23,7 @@ Como a conta EFÍ também é usada para outras coisas, o saldo **não** é o sal
 1. gerados por este site (o `txid` começa com `CX`); ou
 2. recebidos fora do site com a palavra `EFI_PALAVRA_CHAVE` (padrão "ministerio", sem diferenciar acento/maiúscula) na mensagem do pagador.
 
-Saídas/despesas **não** são descontadas. Pix devolvidos são descontados.
+Despesas são lançadas manualmente em **Admin → Despesas** e descontadas do saldo (aparecem como saídas no extrato). Pix devolvidos também são descontados.
 
 ## Credenciais da EFÍ
 
