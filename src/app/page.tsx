@@ -1,0 +1,73 @@
+import { redirect } from "next/navigation";
+import PayList from "@/components/PayList";
+import TopBar from "@/components/TopBar";
+import { brl, cfg } from "@/lib/config";
+import { extrato, saldo, type Lancamento } from "@/lib/efi";
+import { monthState } from "@/lib/payments";
+import { monthLabel } from "@/lib/rodizio";
+import { getRole } from "@/lib/session";
+
+export const dynamic = "force-dynamic";
+
+async function safe<T>(fn: () => Promise<T>): Promise<{ ok: true; v: T } | { ok: false }> {
+  try {
+    return { ok: true, v: await fn() };
+  } catch (e) {
+    console.error(e);
+    return { ok: false };
+  }
+}
+
+export default async function Home() {
+  const role = await getRole();
+  if (!role) redirect("/login");
+
+  const [s, ex, st] = await Promise.all([safe(saldo), safe(() => extrato(60)), safe(monthState)]);
+  const fmt = (iso: string) =>
+    new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
+
+  return (
+    <main className="wrap">
+      <TopBar admin={role === "admin"} here="home" />
+
+      <section className="card">
+        <h2>Saldo atual</h2>
+        {s.ok ? <div className="saldo">{brl(s.v)}</div> : <p className="err">Não foi possível consultar o saldo.</p>}
+      </section>
+
+      <section className="card">
+        <h2>
+          {st.ok ? `Pagamentos de ${monthLabel(st.v.month)} — Grupo ${st.v.group}` : "Pagamentos do mês"}
+        </h2>
+        {st.ok ? (
+          <>
+            <p className="muted" style={{ marginTop: 0 }}>
+              Selecione seu nome e pague {brl(cfg.mensalidade)} via Pix.
+            </p>
+            <PayList items={st.v.members} valor={brl(cfg.mensalidade)} />
+          </>
+        ) : (
+          <p className="err">Não foi possível carregar a lista do mês.</p>
+        )}
+      </section>
+
+      <section className="card">
+        <h2>Extrato (últimos 60 dias)</h2>
+        {!ex.ok && <p className="err">Não foi possível carregar o extrato.</p>}
+        {ex.ok && ex.v.length === 0 && <p className="muted">Sem movimentações no período.</p>}
+        {ex.ok &&
+          ex.v.map((l: Lancamento, i: number) => (
+            <div className="row" key={i}>
+              <div>
+                <div>{l.descricao}</div>
+                <div className="muted">{fmt(l.horario)}</div>
+              </div>
+              <div className={`tx ${l.tipo === "entrada" ? "in" : "out"}`}>
+                {l.tipo === "entrada" ? "+" : "−"} {brl(l.valor)}
+              </div>
+            </div>
+          ))}
+      </section>
+    </main>
+  );
+}

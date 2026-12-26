@@ -1,0 +1,69 @@
+# Caixa do Ministério de Música
+
+Site para acompanhar o caixa do ministério e receber as mensalidades via Pix (EFÍ).
+
+- Saldo atual e extrato (entradas e saídas) lidos da API da EFÍ
+- Rodízio de 3 grupos: cada membro paga num mês e só volta a pagar 3 meses depois
+- O membro escolhe o nome, paga o Pix (QR Code / copia e cola) e a tela confirma sozinha
+- Login e senha para ver o site; painel `/admin` (senha própria) para gerenciar membros
+
+> **Repositório público:** nenhum nome de membro, credencial ou certificado vai no código.
+> Os membros ficam no banco (Upstash Redis) e são cadastrados pelo painel admin.
+
+## Regras
+
+- Mensalidade: `MENSALIDADE` (padrão R$ 30,00), individual.
+- Rodízio: `RODIZIO_BASE` (AAAA-MM) é o mês em que o **grupo 1** paga. Depois vêm o grupo 2 e o 3, e o ciclo se repete.
+  Com `2026-12`: dez/2026 = grupo 1, jan/2027 = grupo 2, fev/2027 = grupo 3, mar/2027 = grupo 1…
+
+## Credenciais da EFÍ
+
+Na aplicação da EFÍ (API Pix), habilite estes escopos:
+
+| Escopo | Para quê |
+| --- | --- |
+| `gn.balance.read` | saldo |
+| `pix.read` | Pix recebidos (extrato) |
+| `gn.pix.send.read` | Pix enviados (extrato) |
+| `cob.read` / `cob.write` | consultar e **criar cobranças** (não movimenta dinheiro) |
+
+O certificado `.p12` vai em base64 na variável `EFI_CERT_BASE64`:
+
+```bash
+base64 -w0 certificado.p12     # Linux/Mac/Git Bash
+```
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("certificado.p12"))   # Windows
+```
+
+## Rodando local (dados fictícios)
+
+```bash
+npm install
+cp .env.example .env.local     # preencha; use EFI_MOCK=true para testar sem a EFÍ
+npm run dev
+```
+
+Com `EFI_MOCK=true` o saldo/extrato são fictícios e o Pix "é pago" 8 segundos depois de gerado.
+
+## Deploy na Vercel
+
+1. Importe o repositório na Vercel.
+2. Em **Storage / Marketplace**, adicione **Upstash Redis** (preenche `UPSTASH_REDIS_REST_URL` e `UPSTASH_REDIS_REST_TOKEN`).
+3. Cadastre as demais variáveis de `.env.example` (nunca no repositório).
+4. Entre em `/login` como admin, vá em **Admin** e cadastre os membros (um por linha: `Nome, grupo`).
+
+### Confirmação de pagamento
+
+- **Automática pela tela:** enquanto o membro está com o QR aberto, o site consulta a cobrança na EFÍ.
+- **Webhook (recomendado):** registre na EFÍ a URL `https://SEU-SITE/api/webhook?secret=<EFI_WEBHOOK_SECRET>`
+  para a sua chave Pix. A EFÍ chama `.../pix` no final; já está tratado. Como a Vercel não valida mTLS,
+  registre o webhook com o cabeçalho `x-skip-mtls-checking: true`. O corpo do webhook não é confiado:
+  cada `txid` é reconsultado na EFÍ antes de marcar como pago.
+- Pagamentos fora do site (dinheiro etc.) podem ser marcados manualmente no painel admin.
+
+## Segurança
+
+- Sessão por cookie assinado (HttpOnly). Dois perfis: membro (`SITE_USER`) e admin (`ADMIN_USER`).
+- Todas as rotas da API exigem sessão; as de admin exigem o perfil admin.
+- Não há envio de dinheiro: o código só consulta saldo/extrato e cria cobranças.
