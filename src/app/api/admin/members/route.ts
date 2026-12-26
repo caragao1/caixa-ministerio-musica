@@ -2,21 +2,20 @@ import { NextResponse } from "next/server";
 import { fail, requireRole } from "@/lib/guard";
 import {
   adminMarkPaid,
+  adminOverview,
+  defaultDesde,
   getMembers,
-  getPaid,
   HttpError,
   newMemberId,
   normalizeGroup,
   saveMembers,
 } from "@/lib/payments";
-import { currentMonth } from "@/lib/rodizio";
+import { validMonth } from "@/lib/rodizio";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-async function snapshot() {
-  return { members: await getMembers(), paid: Object.keys(await getPaid(currentMonth())) };
-}
+const snapshot = adminOverview;
 
 export async function GET() {
   const auth = await requireRole("admin");
@@ -39,7 +38,7 @@ export async function POST(req: Request) {
       const name = String(body.name ?? "").trim().slice(0, 60);
       const group = normalizeGroup(body.group);
       if (!name || !group) throw new HttpError(400, "Informe nome e grupo (1 a 3).");
-      members.push({ id: newMemberId(), name, group });
+      members.push({ id: newMemberId(), name, group, desde: defaultDesde() });
       await saveMembers(members);
     } else if (body.action === "bulk") {
       // uma pessoa por linha: "Nome, grupo"
@@ -49,7 +48,7 @@ export async function POST(req: Request) {
         const name = (i > 0 ? line.slice(0, i) : line).trim().slice(0, 60);
         const group = normalizeGroup(i > 0 ? line.slice(i + 1).trim() : NaN);
         if (!name || !group) throw new HttpError(400, `Linha inválida: "${line}". Use "Nome, grupo".`);
-        members.push({ id: newMemberId(), name, group });
+        members.push({ id: newMemberId(), name, group, desde: defaultDesde() });
       }
       await saveMembers(members);
     } else if (body.action === "update") {
@@ -59,12 +58,17 @@ export async function POST(req: Request) {
       if (!group) throw new HttpError(400, "Grupo inválido.");
       if (typeof body.name === "string" && body.name.trim()) m.name = body.name.trim().slice(0, 60);
       m.group = group;
+      if (body.desde !== undefined) {
+        if (!validMonth(body.desde)) throw new HttpError(400, "Mês inicial inválido.");
+        m.desde = body.desde;
+      }
       await saveMembers(members);
     } else if (body.action === "remove") {
       await saveMembers(members.filter((x) => x.id !== body.id));
     } else if (body.action === "markPaid") {
       if (!members.some((x) => x.id === body.id)) throw new HttpError(404, "Membro não encontrado.");
-      await adminMarkPaid(String(body.id), Boolean(body.paid));
+      if (!validMonth(body.month)) throw new HttpError(400, "Mês inválido.");
+      await adminMarkPaid(String(body.id), body.month, Boolean(body.paid));
     } else {
       throw new HttpError(400, "Ação inválida.");
     }

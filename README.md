@@ -16,6 +16,15 @@ Site para acompanhar o caixa do ministério e receber as mensalidades via Pix (E
 - Rodízio: `RODIZIO_BASE` (AAAA-MM) é o mês em que o **grupo 1** paga. Depois vêm o grupo 2 e o 3, e o ciclo se repete.
   Com `2027-01`: jan/2027 = grupo 1, fev/2027 = grupo 2, mar/2027 = grupo 3, abr/2027 = grupo 1… Antes do mês-base o site informa que o rodízio ainda não começou e não gera cobranças.
 
+## Atrasos
+
+Cada membro deve a mensalidade nos meses do **seu** grupo, a partir do mês em que começou a ser cobrado (`desde`; padrão: início do rodízio, ou o mês do cadastro se o rodízio já começou).
+
+- Quem não paga no seu mês fica **Atrasado** nos meses seguintes, até pagar.
+- Quando o grupo da pessoa volta e ela ainda não pagou, a dívida **acumula** (uma mensalidade por ciclo).
+- O Pix gerado cobra o **total acumulado** e, ao ser pago, quita todos os meses em aberto de uma vez.
+- No painel admin, cada mês devido aparece como etiqueta (• em aberto, ✓ pago) e pode ser marcado/desmarcado manualmente (ex.: pagou em dinheiro). O campo de mês ajusta desde quando a pessoa é cobrada.
+
 ## Conta compartilhada
 
 Como a conta EFÍ também é usada para outras coisas, o saldo **não** é o saldo da conta. Ele é a soma dos Pix **recebidos** que são do ministério, desde `SALDO_DESDE`:

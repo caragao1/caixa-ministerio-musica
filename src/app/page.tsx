@@ -47,9 +47,9 @@ export default async function Home() {
         ) : st.ok ? (
           <>
             <p className="muted" style={{ marginTop: 0 }}>
-              Selecione seu nome e pague {brl(cfg.mensalidade)} via Pix.
+              Selecione seu nome e pague via Pix. Mensalidade de {brl(cfg.mensalidade)}; quem está atrasado paga o total acumulado.
             </p>
-            <PayList items={st.v.members} valor={brl(cfg.mensalidade)} />
+            <PayList items={st.v.items} />
           </>
         ) : (
           <p className="err">Não foi possível carregar a lista do mês.</p>

@@ -28,3 +28,17 @@ export function monthLabel(month: string): string {
   });
   return `${nome} de ${y}`;
 }
+
+export function addMonth(month: string, n = 1): string {
+  const idx = monthIndex(month) + n;
+  return `${Math.floor(idx / 12)}-${String((idx % 12) + 1).padStart(2, "0")}`;
+}
+
+/** Lista de meses de `a` até `b`, inclusive. */
+export function monthsBetween(a: string, b: string): string[] {
+  const out: string[] = [];
+  for (let m = a; m <= b; m = addMonth(m)) out.push(m);
+  return out;
+}
+
+export const validMonth = (m: unknown): m is string => typeof m === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(m);

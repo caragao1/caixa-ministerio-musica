@@ -5,11 +5,13 @@ interface Member {
   id: string;
   name: string;
   group: number;
+  desde: string;
+  meses: { month: string; paid: boolean }[];
 }
+const short = (m: string) => m.slice(5) + "/" + m.slice(2, 4);
 
 export default function AdminPanel() {
   const [members, setMembers] = useState<Member[]>([]);
-  const [paid, setPaid] = useState<string[]>([]);
   const [err, setErr] = useState("");
   const [name, setName] = useState("");
   const [group, setGroup] = useState(1);
@@ -25,7 +27,6 @@ export default function AdminPanel() {
     const j = await res.json();
     if (!res.ok) return setErr(j.error ?? "Erro.");
     setMembers(j.members);
-    setPaid(j.paid);
   }
   useEffect(() => {
     call();
@@ -68,12 +69,31 @@ export default function AdminPanel() {
 
       <section className="card">
         <h2>Membros ({members.length})</h2>
+        <p className="muted" style={{ marginTop: 0 }}>Cada mês devido aparece como etiqueta (• em aberto, ✓ pago); clique para marcar/desmarcar manualmente. O campo de mês define desde quando a pessoa é cobrada.</p>
         {members.length === 0 && <p className="muted">Nenhum membro cadastrado ainda.</p>}
         {members.map((m) => {
-          const isPaid = paid.includes(m.id);
+          const atraso = m.meses.filter((x) => !x.paid).length;
           return (
             <div className="row" key={m.id} style={{ flexWrap: "wrap" }}>
-              <span style={{ minWidth: 120 }}>{m.name}</span>
+              <div style={{ minWidth: 140 }}>
+                <div>
+                  {m.name} {atraso > 0 && <span className="pill bad">{atraso} em aberto</span>}
+                </div>
+                <div className="muted" style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 4 }}>
+                  {m.meses.length === 0 && <span>Nenhum mês devido ainda</span>}
+                  {m.meses.map((x) => (
+                    <button
+                      key={x.month}
+                      className="ghost"
+                      title={x.paid ? "Pago — clique para desfazer" : "Em aberto — clique para marcar como pago"}
+                      style={{ padding: "2px 8px", fontSize: ".8rem", color: x.paid ? "var(--ok)" : "var(--bad)" }}
+                      onClick={() => call({ action: "markPaid", id: m.id, month: x.month, paid: !x.paid })}
+                    >
+                      {short(x.month)} {x.paid ? "✓" : "•"}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                 <select
                   value={m.group}
@@ -84,9 +104,13 @@ export default function AdminPanel() {
                     <option key={g} value={g}>Grupo {g}</option>
                   ))}
                 </select>
-                <button className="ghost" onClick={() => call({ action: "markPaid", id: m.id, paid: !isPaid })}>
-                  {isPaid ? "Desfazer pago" : "Marcar pago (mês)"}
-                </button>
+                <input
+                  type="month"
+                  title="Cobrar a partir de"
+                  value={m.desde}
+                  style={{ width: 150 }}
+                  onChange={(e) => e.target.value && call({ action: "update", id: m.id, group: m.group, desde: e.target.value })}
+                />
                 <button
                   className="danger"
                   onClick={() => confirm(`Remover ${m.name}?`) && call({ action: "remove", id: m.id })}
