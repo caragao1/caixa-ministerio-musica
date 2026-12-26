@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import PayList from "@/components/PayList";
 import TopBar from "@/components/TopBar";
 import { brl, cfg } from "@/lib/config";
-import { extrato, saldo, type Lancamento } from "@/lib/efi";
+import { movimento, type Lancamento } from "@/lib/efi";
 import { monthState } from "@/lib/payments";
 import { monthLabel } from "@/lib/rodizio";
 import { getRole } from "@/lib/session";
@@ -22,7 +22,7 @@ export default async function Home() {
   const role = await getRole();
   if (!role) redirect("/login");
 
-  const [s, ex, st] = await Promise.all([safe(saldo), safe(() => extrato(60)), safe(monthState)]);
+  const [mv, st] = await Promise.all([safe(() => movimento(60)), safe(monthState)]);
   const fmt = (iso: string) =>
     new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
 
@@ -31,8 +31,8 @@ export default async function Home() {
       <TopBar admin={role === "admin"} here="home" />
 
       <section className="card">
-        <h2>Saldo atual</h2>
-        {s.ok ? <div className="saldo">{brl(s.v)}</div> : <p className="err">Não foi possível consultar o saldo.</p>}
+        <h2>Saldo do ministério</h2>
+        {mv.ok ? <div className="saldo">{brl(mv.v.saldo)}</div> : <p className="err">Não foi possível consultar o saldo.</p>}
       </section>
 
       <section className="card">
@@ -52,11 +52,11 @@ export default async function Home() {
       </section>
 
       <section className="card">
-        <h2>Extrato (últimos 60 dias)</h2>
-        {!ex.ok && <p className="err">Não foi possível carregar o extrato.</p>}
-        {ex.ok && ex.v.length === 0 && <p className="muted">Sem movimentações no período.</p>}
-        {ex.ok &&
-          ex.v.map((l: Lancamento, i: number) => (
+        <h2>Entradas (últimos 60 dias)</h2>
+        {!mv.ok && <p className="err">Não foi possível carregar o extrato.</p>}
+        {mv.ok && mv.v.lancamentos.length === 0 && <p className="muted">Sem movimentações no período.</p>}
+        {mv.ok &&
+          mv.v.lancamentos.map((l: Lancamento, i: number) => (
             <div className="row" key={i}>
               <div>
                 <div>{l.descricao}</div>

@@ -2,7 +2,7 @@
 
 Site para acompanhar o caixa do ministério e receber as mensalidades via Pix (EFÍ).
 
-- Saldo atual e extrato (entradas e saídas) lidos da API da EFÍ
+- Saldo e entradas do ministério calculados a partir dos Pix recebidos na EFÍ (veja "Conta compartilhada")
 - Rodízio de 3 grupos: cada membro paga num mês e só volta a pagar 3 meses depois
 - O membro escolhe o nome, paga o Pix (QR Code / copia e cola) e a tela confirma sozinha
 - Login e senha para ver o site; painel `/admin` (senha própria) para gerenciar membros
@@ -16,15 +16,22 @@ Site para acompanhar o caixa do ministério e receber as mensalidades via Pix (E
 - Rodízio: `RODIZIO_BASE` (AAAA-MM) é o mês em que o **grupo 1** paga. Depois vêm o grupo 2 e o 3, e o ciclo se repete.
   Com `2026-12`: dez/2026 = grupo 1, jan/2027 = grupo 2, fev/2027 = grupo 3, mar/2027 = grupo 1…
 
+## Conta compartilhada
+
+Como a conta EFÍ também é usada para outras coisas, o saldo **não** é o saldo da conta. Ele é a soma dos Pix **recebidos** que são do ministério, desde `SALDO_DESDE`:
+
+1. gerados por este site (o `txid` começa com `CX`); ou
+2. recebidos fora do site com a palavra `EFI_PALAVRA_CHAVE` (padrão "ministerio", sem diferenciar acento/maiúscula) na mensagem do pagador.
+
+Saídas/despesas **não** são descontadas. Pix devolvidos são descontados.
+
 ## Credenciais da EFÍ
 
 Na aplicação da EFÍ (API Pix), habilite estes escopos:
 
 | Escopo | Para quê |
 | --- | --- |
-| `gn.balance.read` | saldo |
-| `pix.read` | Pix recebidos (extrato) |
-| `gn.pix.send.read` | Pix enviados (extrato) |
+| `pix.read` | Pix recebidos (saldo e entradas) |
 | `cob.read` / `cob.write` | consultar e **criar cobranças** (não movimenta dinheiro) |
 
 O certificado `.p12` vai em base64 na variável `EFI_CERT_BASE64`:

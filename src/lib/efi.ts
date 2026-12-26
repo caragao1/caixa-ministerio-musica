@@ -5,7 +5,7 @@ import { getJSON, setJSON } from "./store";
 /**
  * Cliente mínimo da API Pix da EFÍ (mTLS + OAuth client_credentials).
  * Escopos necessários na aplicação EFÍ:
- *   gn.balance.read, pix.read, gn.pix.send.read, cob.read, cob.write
+ *   pix.read, cob.read, cob.write
  * (nenhum deles permite enviar dinheiro)
  */
 
@@ -108,67 +108,94 @@ function firstArray(data: any): any[] {
   return [];
 }
 
-// ---------------------------------------------------------------- MOCK
-function mockLancamentos(): Lancamento[] {
+// ---------------------------------------------------------------- Movimento do ministério
+// A conta EFÍ é compartilhada com outros usos. Consideramos "do ministério" apenas os Pix RECEBIDOS que:
+//  (a) foram gerados por este site (txid no formato CX + AAAAMM + 20 hex), ou
+//  (b) têm a palavra-chave (padrão "ministerio") na mensagem do pagador, ignorando acento e maiúsculas.
+const TXID_APP = /^CX\d{6}[0-9a-f]{20}$/;
+
+function norm(s: string): string {
+  return s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+}
+
+function palavraChave(): string {
+  return norm(process.env.EFI_PALAVRA_CHAVE ?? "ministerio");
+}
+
+/** Data a partir da qual os recebimentos entram no saldo (AAAA-MM-DD). */
+function saldoDesde(): Date {
+  return new Date(`${process.env.SALDO_DESDE ?? "2026-12-01"}T00:00:00-03:00`);
+}
+
+export interface Movimento {
+  saldo: number;
+  lancamentos: Lancamento[]; // últimos `dias` dias, mais recentes primeiro
+}
+
+function mockMovimento(): Movimento {
   const d = (dias: number) => new Date(Date.now() - dias * 86400000).toISOString();
-  return [
+  const lancamentos: Lancamento[] = [
     { tipo: "entrada", valor: 30, horario: d(1), descricao: "Mensalidade — Membro Exemplo A" },
     { tipo: "entrada", valor: 30, horario: d(2), descricao: "Mensalidade — Membro Exemplo B" },
-    { tipo: "saida", valor: 120, horario: d(4), descricao: "Compra de cabos e palhetas" },
-    { tipo: "entrada", valor: 30, horario: d(9), descricao: "Mensalidade — Membro Exemplo C" },
-    { tipo: "saida", valor: 45.9, horario: d(12), descricao: "Impressão de partituras" },
+    { tipo: "entrada", valor: 50, horario: d(5), descricao: "Oferta (ministério)" },
   ];
+  return { saldo: lancamentos.reduce((s, l) => s + l.valor, 0), lancamentos };
 }
 
-// ---------------------------------------------------------------- API
-export async function saldo(): Promise<number> {
-  if (cfg.mock) return 1234.56;
-  const r = await api("GET", "/v2/gn/saldo?bloqueios=false");
-  if (r.status !== 200) throw new Error(`Saldo EFÍ falhou (${r.status})`);
-  return Number(r.data.saldo);
-}
+let cache: { exp: number; v: Movimento } | null = null;
 
-export async function extrato(dias = 60): Promise<Lancamento[]> {
-  if (cfg.mock) return mockLancamentos();
+export async function movimento(dias = 60): Promise<Movimento> {
+  if (cfg.mock) return mockMovimento();
+  if (cache && cache.exp > Date.now()) return cache.v;
+
   const fim = new Date();
-  const inicio = new Date(Date.now() - dias * 86400000);
-  const qs = `inicio=${encodeURIComponent(inicio.toISOString())}&fim=${encodeURIComponent(fim.toISOString())}`;
-  const out: Lancamento[] = [];
+  const desde = saldoDesde();
+  const chave = palavraChave();
+  const todos: Lancamento[] = [];
 
-  // Recebidos (paginado)
-  for (let pagina = 0; pagina < 20; pagina++) {
-    const r = await api("GET", `/v2/pix?${qs}&paginacao.paginaAtual=${pagina}`);
-    if (r.status !== 200) throw new Error(`Pix recebidos EFÍ falhou (${r.status})`);
-    for (const p of r.data.pix ?? []) {
-      const quem = p.txid ? await getJSON<{ nome?: string } | null>(`tx:${p.txid}`, null) : null;
-      out.push({
-        tipo: "entrada",
-        valor: Number(p.valor),
-        horario: p.horario,
-        descricao: quem?.nome ? `Mensalidade — ${quem.nome}` : p.infoPagador || "Pix recebido",
-      });
+  // janelas de até 30 dias, para não depender de limite de intervalo da API
+  for (let ini = desde.getTime(); ini < fim.getTime(); ini += 30 * 86400000) {
+    const a = new Date(ini);
+    const b = new Date(Math.min(ini + 30 * 86400000, fim.getTime()));
+    const qs = `inicio=${encodeURIComponent(a.toISOString())}&fim=${encodeURIComponent(b.toISOString())}`;
+    for (let pagina = 0; pagina < 50; pagina++) {
+      const r = await api("GET", `/v2/pix?${qs}&paginacao.paginaAtual=${pagina}`);
+      if (r.status !== 200) throw new Error(`Pix recebidos EFÍ falhou (${r.status})`);
+      for (const p of r.data.pix ?? []) {
+        const doApp = typeof p.txid === "string" && TXID_APP.test(p.txid);
+        const info = String(p.infoPagador ?? "");
+        const porPalavra = norm(info).includes(chave);
+        if (!doApp && !porPalavra) continue;
+
+        const devolvido = (p.devolucoes ?? [])
+          .filter((x: any) => x.status === "DEVOLVIDO")
+          .reduce((s: number, x: any) => s + Number(x.valor), 0);
+        const valor = Number(p.valor) - devolvido;
+        if (valor <= 0) continue;
+
+        let descricao = info || "Pix recebido (ministério)";
+        if (doApp) {
+          const quem = await getJSON<{ nome?: string } | null>(`tx:${p.txid}`, null);
+          descricao = quem?.nome ? `Mensalidade — ${quem.nome}` : "Mensalidade";
+        }
+        todos.push({ tipo: "entrada", valor, horario: p.horario, descricao });
+      }
+      const total = r.data.parametros?.paginacao?.quantidadeDePaginas ?? 1;
+      if (pagina + 1 >= total) break;
     }
-    const total = r.data.parametros?.paginacao?.quantidadeDePaginas ?? 1;
-    if (pagina + 1 >= total) break;
   }
 
-  // Enviados
-  const e = await api("GET", `/v2/gn/pix/enviados?${qs}`);
-  if (e.status === 200) {
-    for (const p of firstArray(e.data)) {
-      if (p.status && p.status !== "REALIZADO") continue;
-      out.push({
-        tipo: "saida",
-        valor: Number(p.valor),
-        horario: p.horario?.liquidacao ?? p.horario?.solicitacao ?? p.horario,
-        descricao: p.favorecido?.identificacao?.nome || p.infoPagador || "Pix enviado",
-      });
-    }
-  }
-
-  return out.sort((a, b) => +new Date(b.horario) - +new Date(a.horario));
+  todos.sort((a, b) => +new Date(b.horario) - +new Date(a.horario));
+  const corte = Date.now() - dias * 86400000;
+  const v: Movimento = {
+    saldo: Math.round(todos.reduce((s, l) => s + l.valor, 0) * 100) / 100,
+    lancamentos: todos.filter((l) => +new Date(l.horario) >= corte),
+  };
+  cache = { exp: Date.now() + 45_000, v };
+  return v;
 }
 
+// ---------------------------------------------------------------- Cobranças
 export async function criarCobranca(txid: string, valor: string, nome: string, expiracao = 3600): Promise<Cobranca> {
   if (cfg.mock) {
     await setJSON(`mock:${txid}`, { criada: Date.now() });
