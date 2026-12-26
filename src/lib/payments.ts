@@ -64,12 +64,15 @@ export async function reconcileMonth(month: string): Promise<void> {
 export async function monthState() {
   const month = currentMonth();
   const group = groupForMonth(month, cfg.baseMonth);
+  if (month < cfg.baseMonth) return { month, group, started: false, startsAt: cfg.baseMonth, members: [] as { id: string; name: string; paid: boolean }[] };
   await reconcileMonth(month);
   const members = (await getMembers()).filter((m) => m.group === group);
   const paid = await getPaid(month);
   return {
     month,
     group,
+    started: true,
+    startsAt: cfg.baseMonth,
     members: members
       .map((m) => ({ id: m.id, name: m.name, paid: Boolean(paid[m.id]) }))
       .sort((a, b) => Number(a.paid) - Number(b.paid) || a.name.localeCompare(b.name, "pt-BR")),
@@ -79,6 +82,7 @@ export async function monthState() {
 /** Cria (ou reaproveita) a cobrança Pix do membro para o mês atual. */
 export async function startPayment(memberId: string) {
   const month = currentMonth();
+  if (month < cfg.baseMonth) throw new HttpError(400, "O rodízio ainda não começou.");
   const group = groupForMonth(month, cfg.baseMonth);
   const member = (await getMembers()).find((m) => m.id === memberId);
   if (!member) throw new HttpError(404, "Membro não encontrado.");

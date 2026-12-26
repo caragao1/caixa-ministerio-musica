@@ -3,7 +3,7 @@ export const cfg = {
     return process.env.MENSALIDADE ?? "30.00";
   },
   get baseMonth() {
-    return process.env.RODIZIO_BASE ?? "2026-12";
+    return process.env.RODIZIO_BASE ?? "2027-01";
   },
   get mock() {
     return process.env.EFI_MOCK === "true";

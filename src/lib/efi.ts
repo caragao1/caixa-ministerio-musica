@@ -124,7 +124,7 @@ function palavraChave(): string {
 
 /** Data a partir da qual os recebimentos entram no saldo (AAAA-MM-DD). */
 function saldoDesde(): Date {
-  return new Date(`${process.env.SALDO_DESDE ?? "2026-12-01"}T00:00:00-03:00`);
+  return new Date(`${process.env.SALDO_DESDE ?? `${cfg.baseMonth}-01`}T00:00:00-03:00`);
 }
 
 export interface Movimento {

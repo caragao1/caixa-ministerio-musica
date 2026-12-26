@@ -38,9 +38,13 @@ export default async function Home() {
 
       <section className="card">
         <h2>
-          {st.ok ? `Pagamentos de ${monthLabel(st.v.month)} — Grupo ${st.v.group}` : "Pagamentos do mês"}
+          {st.ok && st.v.started ? `Pagamentos de ${monthLabel(st.v.month)} — Grupo ${st.v.group}` : "Pagamentos do mês"}
         </h2>
-        {st.ok ? (
+        {st.ok && !st.v.started ? (
+          <p className="muted" style={{ margin: 0 }}>
+            O rodízio começa em {monthLabel(st.v.startsAt)}, com o Grupo 1.
+          </p>
+        ) : st.ok ? (
           <>
             <p className="muted" style={{ marginTop: 0 }}>
               Selecione seu nome e pague {brl(cfg.mensalidade)} via Pix.

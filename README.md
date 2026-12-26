@@ -14,7 +14,7 @@ Site para acompanhar o caixa do ministério e receber as mensalidades via Pix (E
 
 - Mensalidade: `MENSALIDADE` (padrão R$ 30,00), individual.
 - Rodízio: `RODIZIO_BASE` (AAAA-MM) é o mês em que o **grupo 1** paga. Depois vêm o grupo 2 e o 3, e o ciclo se repete.
-  Com `2026-12`: dez/2026 = grupo 1, jan/2027 = grupo 2, fev/2027 = grupo 3, mar/2027 = grupo 1…
+  Com `2027-01`: jan/2027 = grupo 1, fev/2027 = grupo 2, mar/2027 = grupo 3, abr/2027 = grupo 1… Antes do mês-base o site informa que o rodízio ainda não começou e não gera cobranças.
 
 ## Conta compartilhada
 
